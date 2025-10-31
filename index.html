@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avon Fashion Payment</title>
+<style>
+:root {
+  --primary:#028a0f; --primary-dark:#026d0c;
+  --bg-light:#f8fff8; --card-bg:#fff;
+  --radius:12px; --shadow:0 3px 12px rgba(0,0,0,0.12);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:"Poppins",sans-serif;background:var(--bg-light);display:flex;justify-content:center;align-items:flex-start;min-height:100vh;}
+.container{width:95%;max-width:400px;background:var(--card-bg);margin:50px auto;border-radius:var(--radius);box-shadow:var(--shadow);padding:25px;display:flex;flex-direction:column;gap:12px;}
+h2{text-align:center;color:var(--primary-dark);font-size:1.5rem;}
+form{display:flex;flex-direction:column;gap:12px;}
+label{font-weight:600;font-size:0.95rem;}
+input{width:100%;padding:12px;border-radius:var(--radius);border:1px solid #ccc;font-size:1rem;transition:0.2s;}
+input:focus{border-color:var(--primary);box-shadow:0 0 5px rgba(2,138,15,0.25);outline:none;}
+button{background:var(--primary);color:#fff;border:none;border-radius:var(--radius);padding:13px;font-size:1.05rem;cursor:pointer;transition:background 0.25s;}
+button:hover{background:var(--primary-dark);}
+.loader{border:4px solid #f3f3f3;border-top:4px solid var(--primary-dark);border-radius:50%;width:28px;height:28px;animation:spin 0.8s linear infinite;margin:12px auto;display:none;}
+@keyframes spin{0%{transform:rotate(0deg);}100%{transform:rotate(360deg);}}
+.popup{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--primary);color:#fff;padding:20px 30px;border-radius:var(--radius);box-shadow:0 3px 12px rgba(0,0,0,0.12);text-align:center;z-index:9999;font-size:1.1rem;animation:popupSwing 0.5s ease-in-out;}
+@keyframes popupSwing{0%{transform:translate(-50%,-60%) scale(0.8);opacity:0;}50%{transform:translate(-50%,-50%) scale(1.05);opacity:1;}100%{transform:translate(-50%,-50%) scale(1);opacity:1;}}
+.copyright{text-align:center;font-size:0.85rem;color:#555;margin-top:8px;}
+@media(max-width:480px){.container{padding:18px;}h2{font-size:1.3rem;}button{font-size:1rem;}.copyright{font-size:0.8rem;}}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h2>Avon Fashion Payment</h2>
+  <form id="payForm" method="POST">
+    <label>Full Name
+      <input name="fullname" id="fullname" required placeholder="e.g, Peter Mayende">
+    </label>
+    <label>Phone Number
+      <input name="phone" id="phone" placeholder="e.g, 254758361840" required>
+    </label>
+    <label>Amount (KES)
+      <input name="amount" id="amount" value="10" readonly>
+    </label>
+    <input type="hidden" name="paybill" value="400200">
+    <input type="hidden" name="account" value="01108915222300">
+    <button type="submit" id="payBtn">Pay Now</button>
+    <div class="loader" id="loader"></div>
+    <div class="copyright">&copy; 2025 Avon Fashion Payment Gateway</div>
+  </form>
+</div>
+
+<div id="popup" class="popup"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const payForm = document.getElementById("payForm");
+const loader = document.getElementById("loader");
+const payBtn = document.getElementById("payBtn");
+const popup = document.getElementById("popup");
+
+function normalizePhone(phone){
+  phone=phone.replace(/\s|-/g,"");
+  if(phone.startsWith("7")||phone.startsWith("1")) return "254"+phone;
+  if(phone.startsWith("07")||phone.startsWith("01")) return "254"+phone.substring(1);
+  if(phone.startsWith("254")) return phone;
+  return "";
+}
+
+function showPopup(message,color="#028a0f"){
+  popup.textContent=message;
+  popup.style.background=color;
+  popup.style.display="block";
+  setTimeout(()=>popup.style.display="none",4000);
+}
+
+function generateReceipt(fullname, phone, amount, paybill, account){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const date = new Date().toLocaleString();
+  doc.setFontSize(16); doc.text("Avon Fashion Payment Receipt",20,20);
+  doc.setFontSize(12);
+  doc.text(`Date: ${date}`,20,30);
+  doc.text(`Full Name: ${fullname}`,20,40);
+  doc.text(`Phone: ${phone}`,20,50);
+  doc.text(`Amount: KES ${amount}`,20,60);
+  doc.text(`Paybill: ${paybill}`,20,70);
+  doc.text(`Account: ${account}`,20,80);
+  doc.text("Status: Successful ✅",20,90);
+  doc.save(`AvonFashionReceipt_${Date.now()}.pdf`);
+}
+
+payForm.addEventListener("submit", e=>{
+  e.preventDefault();
+
+  const fullname = document.getElementById("fullname").value.trim();
+  const phoneField = document.getElementById("phone");
+  const rawPhone = phoneField.value.trim();
+  const formattedPhone = normalizePhone(rawPhone);
+  if(!formattedPhone){ showPopup("Invalid phone number","red"); return; }
+  phoneField.value = formattedPhone;
+
+  const amount = document.getElementById("amount").value;
+  const paybill = document.querySelector('input[name="paybill"]').value;
+  const account = document.querySelector('input[name="account"]').value;
+
+  const formData = new FormData(payForm);
+  loader.style.display="block"; payBtn.style.display="none";
+
+  fetch("stkpush.php",{method:"POST",body:formData})
+  .then(res=>res.json())
+  .then(data=>{
+    loader.style.display="none"; payBtn.style.display="block";
+    if(data.ResponseCode==="0"){
+      showPopup("STK Push sent! Waiting 15s for confirmation...");
+      // Wait 15 seconds before checking
+      setTimeout(()=>{
+        fetch(`check_payment.php?CheckoutRequestID=${data.CheckoutRequestID}`)
+        .then(res=>res.json())
+        .then(status=>{
+          if(status.ResultCode===0){
+            showPopup("Payment confirmed! Generating receipt...");
+            generateReceipt(fullname, formattedPhone, amount, paybill, account);
+          } else {
+            showPopup("Payment not yet confirmed.", "red");
+          }
+          // Clear form after 15 seconds
+          payForm.reset();
+        })
+        .catch(()=>{
+          showPopup("Error checking payment status","red");
+          payForm.reset();
+        });
+      },15000);
+    } else {
+      showPopup("Failed to send STK Push. Try again.", "red");
+    }
+  })
+  .catch(()=>{
+    loader.style.display="none"; payBtn.style.display="block";
+    showPopup("Network error. Try again","red");
+  });
+});
+</script>
+</body>
+</html>
